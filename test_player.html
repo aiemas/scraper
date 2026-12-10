@@ -1,60 +1,102 @@
 
+from pathlib import Path
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.support.ui import WebDriverWait
+import json
+
+# Video pubblico di prova
+VIDEO = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+
+cartella = Path(__file__).resolve().parent
+
+# Creiamo una pagina che simula un sito con un player
+sorgente = cartella / "pagina_sorgente.html"
+
+sorgente.write_text(f"""
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>Pagina di prova</title></head>
+<body>
+<h2>Pagina con player originale</h2>
+<video controls width="640">
+    <source src="{VIDEO}" type="video/mp4">
+</video>
+</body>
+</html>
+""", encoding="utf-8")
+
+options = Options()
+# Chrome VISIBILE: niente headless
+
+driver = webdriver.Chrome(options=options)
+
+try:
+    print("Apro la pagina sorgente...")
+    driver.get(sorgente.as_uri())
+
+    WebDriverWait(driver, 15).until(
+        lambda d: d.find_element("tag name", "video")
+    )
+
+    # Cerchiamo automaticamente la sorgente video
+    video_url = driver.execute_script("""
+        const video = document.querySelector('video');
+        if (!video) return null;
+
+        return video.currentSrc ||
+               video.src ||
+               video.querySelector('source')?.src ||
+               null;
+    """)
+
+    if not video_url:
+        print("Nessuna sorgente video individuata!")
+    else:
+        print("VIDEO INDIVIDUATO:")
+        print(video_url)
+
+        # Creiamo il nostro player indipendente
+        html = f"""
 <!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TEST PLAYER ESTERNO</title>
+<title>PLAYER CENTRALE</title>
 <style>
-body {
-    background: #111;
-    color: white;
-    font-family: Arial;
-    padding: 20px;
-}
-input {
-    width: 75%;
-    padding: 12px;
-}
-button {
-    padding: 12px;
-    cursor: pointer;
-}
-iframe {
-    width: 100%;
-    height: 550px;
-    border: 0;
-    background: black;
-    margin-top: 20px;
-}
+body {{
+    background:#111;
+    color:white;
+    font-family:Arial;
+    text-align:center;
+    padding:25px;
+}}
+video {{
+    width:90%;
+    max-width:1100px;
+    background:black;
+}}
 </style>
 </head>
 <body>
-
-<h2>TEST PLAYER ESTERNO</h2>
-
-<input id="url" placeholder="Incolla qui il link web">
-<button onclick="carica()">CARICA</button>
-<button onclick="schermoIntero()">INGRANDISCI</button>
-
-<iframe id="player" allowfullscreen
-allow="autoplay; fullscreen; picture-in-picture">
-</iframe>
-
-<script>
-function carica() {
-    const url = document.getElementById("url").value.trim();
-    if (!/^https?:\/\//i.test(url)) {
-        alert("Inserisci un indirizzo web valido");
-        return;
-    }
-    document.getElementById("player").src = url;
-}
-
-function schermoIntero() {
-    document.getElementById("player").requestFullscreen();
-}
-</script>
-
+<h2>IL NOSTRO PLAYER</h2>
+<video controls autoplay playsinline>
+    <source src={json.dumps(video_url)} type="video/mp4">
+</video>
 </body>
 </html>
+"""
+
+        output = cartella / "player_centrale.html"
+        output.write_text(html, encoding="utf-8")
+
+        print("Player creato:", output)
+
+        driver.get(output.as_uri())
+
+        print("Test completato!")
+
+    input("Premi INVIO per chiudere Chrome...")
+
+finally:
+    driver.quit()
